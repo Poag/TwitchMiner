@@ -45,6 +45,7 @@ from TwitchChannelPointsMiner.classes.Settings import (
 from TwitchChannelPointsMiner.classes.TwitchLogin import TwitchLogin
 from TwitchChannelPointsMiner.constants import (
     CLIENT_ID,
+    DEFAULT_CLIENT_ID,
     CLIENT_VERSION,
     URL,
     GQLOperations,
@@ -78,7 +79,12 @@ class Twitch(object):
     ]
 
     def __init__(self, username, user_agent, password=None):
-        self.cookies_file = os.path.join(subdir("cookies"), f"{username}.pkl")
+        cookie_name = (
+            f"{username}.pkl"
+            if CLIENT_ID == DEFAULT_CLIENT_ID
+            else f"{username}.{CLIENT_ID[:8]}.pkl"
+        )
+        self.cookies_file = os.path.join(subdir("cookies"), cookie_name)
         self.drops_db = DropsDB(
             os.path.join(subdir("database"), f"{username}_drops.db")
         )

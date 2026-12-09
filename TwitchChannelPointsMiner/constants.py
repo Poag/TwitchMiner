@@ -5,7 +5,12 @@ URL = "https://www.twitch.tv"               # Browser, Apps
 IRC = "irc.chat.twitch.tv"
 IRC_PORT = 6667
 WEBSOCKET = "wss://pubsub-edge.twitch.tv/v1"
-CLIENT_ID = "ue6666qo983tsx6so1t0vnawi233wa"        # TV
+import os
+
+DEFAULT_CLIENT_ID = "ue6666qo983tsx6so1t0vnawi233wa"  # TV
+# Set TCPM_CLIENT_ID to log in as another Twitch client. A login belongs to one client id, so
+# a non-default id keeps its own cookie file and asks you to log in again the first time.
+CLIENT_ID = os.environ.get("TCPM_CLIENT_ID", "").strip() or DEFAULT_CLIENT_ID
 # CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko"      # Browser
 # CLIENT_ID = "r8s4dac0uhzifbpu9sjdiwzctle17ff"     # Mobile Browser
 # CLIENT_ID = "kd1unb4b3q4t58fwlpcbzcbnm76a8fp"     # Android App
