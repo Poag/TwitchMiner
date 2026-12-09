@@ -17,12 +17,7 @@ from TwitchChannelPointsMiner.classes.Exceptions import (
     BadCredentialsException,
     WrongCookiesException,
 )
-from TwitchChannelPointsMiner.constants import (
-    CLIENT_ID,
-    DEFAULT_CLIENT_ID,
-    GQLOperations,
-    USER_AGENTS,
-)
+from TwitchChannelPointsMiner.constants import CLIENT_ID, GQLOperations, USER_AGENTS
 
 from datetime import datetime, timedelta, timezone
 from time import sleep
@@ -200,12 +195,6 @@ class TwitchLogin(object):
             'Content-Type': 'application/json; charset=UTF-8',
             'Host': 'passport.twitch.tv'
         },)"""
-        # The TV client logs in from the TV site; any other client id (TCPM_CLIENT_ID) is sent as
-        # the Android app, which is what its id belongs to
-        if CLIENT_ID == DEFAULT_CLIENT_ID:
-            origin, user_agent = "https://android.tv.twitch.tv", USER_AGENTS["Android"]["TV"]
-        else:
-            origin, user_agent = "https://www.twitch.tv", USER_AGENTS["Android"]["App"]
         response = self.session.post(url, data=json_data, headers={
             'Accept': 'application/json',
             'Accept-Encoding': 'gzip',
@@ -213,10 +202,10 @@ class TwitchLogin(object):
             "Cache-Control": "no-cache",
             "Client-Id": CLIENT_ID,
             "Host": "id.twitch.tv",
-            "Origin": origin,
+            "Origin": "https://android.tv.twitch.tv",
             "Pragma": "no-cache",
-            "Referer": f"{origin}/",
-            "User-Agent": user_agent,
+            "Referer": "https://android.tv.twitch.tv/",
+            "User-Agent": USER_AGENTS["Android"]["TV"],
             "X-Device-Id": self.device_id
         },)
         return response
