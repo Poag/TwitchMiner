@@ -128,7 +128,7 @@ class GQLOperations:
         "extensions": {
             "persistedQuery": {
                 "version": 1,
-                "sha256Hash": "d86775d0ef16a63a33ad52e80eaff963b2d5b72fada7c991504a57496e1d8e4b",
+                "sha256Hash": "5327cc774d7423990c03e57aed7eb3ad66275ffcb7079d91055771f065fd4cc4",
             }
         },
     }
@@ -167,7 +167,7 @@ class GQLOperations:
         "extensions": {
             "persistedQuery": {
                 "version": 1,
-                "sha256Hash": "5a4da2ab3d5b47c9f9ce864e727b2cb346af1e3ea8b897fe8f704a97ff017619",
+                "sha256Hash": "69750554e0a81492f2d343558f84bdf3e324767650a2dbb6e79a3c629b4548cf",
             }
         },
     }

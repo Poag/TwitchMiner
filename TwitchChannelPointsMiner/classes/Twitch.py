@@ -791,6 +791,13 @@ class Twitch(object):
                 f"The drops dashboard request failed, Twitch said: {str(response['errors'])[:300]}"
             )
 
+        if not campaigns and not (isinstance(response, dict) and response.get("errors")):
+            logger.warning(
+                "The drops dashboard came back empty with no error; the ViewerDropsDashboard "
+                "hash in constants.py may be out of date. Response: "
+                f"{str(response)[:300]}"
+            )
+
         if status is not None:
             campaigns = (
                 list(filter(lambda x: x["status"] == status.upper(), campaigns)) or []
