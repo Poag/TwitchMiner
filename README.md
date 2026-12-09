@@ -206,6 +206,7 @@ All settings are environment variables. Booleans accept `true/false`, `1/0`, `ye
 | `TCPM_HUNT_MAX_STREAMERS` | `2` | At most this many hunted channels at a time. A hunted channel that goes offline is replaced by the next one found |
 | `TCPM_CLAIM_DROPS_STARTUP` | `false` | Claim all drops from the Twitch inventory on startup |
 | `TCPM_PRIORITY` | `STREAK,DROPS,ORDER` | Priority list, see below |
+| `TCPM_DROPS_CATALOG` | `true` | When Twitch hides its campaign list from the miner's login (the drops dashboard comes back empty), read the games that have drops from the public tracker [TwDrop.de](https://twdrop.de) instead, at most once an hour. Set to `false` to never contact it |
 | `TCPM_CLIENT_ID` | TV client | Log in as another Twitch client id (for example the Android app, `kd1unb4b3q4t58fwlpcbzcbnm76a8fp`). A login belongs to one client, so a non-default id uses its own cookie file and asks you to log in again |
 | `TCPM_ENABLE_ANALYTICS` | `false` | Enable analytics. Disabling it significantly reduces memory use and disk writes |
 | `TCPM_DISABLE_SSL_CERT_VERIFICATION` | `false` | At your own risk, only to fix `SSL: CERTIFICATE_VERIFY_FAILED` |

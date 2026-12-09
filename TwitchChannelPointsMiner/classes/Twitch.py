@@ -30,6 +30,7 @@ from typing import Dict, Any
 from TwitchChannelPointsMiner.classes.entities.Campaign import Campaign, parse_datetime
 from TwitchChannelPointsMiner.classes.entities.CommunityGoal import CommunityGoal
 from TwitchChannelPointsMiner.classes.entities.Drop import Drop
+from TwitchChannelPointsMiner.classes import DropsCatalog
 from TwitchChannelPointsMiner.classes.DropsDB import DropsDB
 from TwitchChannelPointsMiner.paths import subdir
 from TwitchChannelPointsMiner.classes.Exceptions import (
@@ -66,6 +67,7 @@ class Twitch(object):
         "drops_db",
         "priority_games_cache",
         "reward_games_cache",
+        "catalog_cache",
         "reward_campaigns",
         "user_agent",
         "twitch_login",
@@ -90,6 +92,7 @@ class Twitch(object):
         )
         self.priority_games_cache = (0, set())
         self.reward_games_cache = (0, set())
+        self.catalog_cache = (0, [])
         self.reward_campaigns = []
         self.user_agent = user_agent
         self.device_id = "".join(
@@ -798,10 +801,13 @@ class Twitch(object):
             )
 
         if not campaigns and not (isinstance(response, dict) and response.get("errors")):
-            logger.warning(
-                "The drops dashboard came back empty with no error; the ViewerDropsDashboard "
-                "hash in constants.py may be out of date. Response: "
-                f"{str(response)[:300]}"
+            # Twitch answers 200 with dropCampaigns = null and no error when it hides the list
+            # from this login (checked against the web client, which gets the full list)
+            logger.info(
+                "Twitch returned no campaign list to this login (it is hidden from the TV client)"
+                + (", so the games with drops are read from TwDrop.de instead"
+                   if DropsCatalog.enabled() else "")
+                + f". Response: {str(response)[:200]}"
             )
 
         if status is not None:
@@ -1097,6 +1103,33 @@ class Twitch(object):
                     games.append({"id": f"reward:{slug}", "displayName": name, "slug": slug})
         return games
 
+    def __catalog_campaign_dicts(self):
+        """Games with active campaigns according to TwDrop.de, shaped like campaign dicts for
+        __record_games (one per active campaign). Only used when Twitch's own dashboard is
+        empty. Read at most once an hour. A game the catalog has no Twitch id for gets a
+        placeholder id; prioritising and hunting match by name as well, so they still work."""
+        fetched_at, games = self.catalog_cache
+        if time.time() - fetched_at > 3600:
+            games = DropsCatalog.fetch_active_games()
+            if games:
+                self.catalog_cache = (time.time(), games)
+            else:
+                # keep the last good list; look again in 5 minutes
+                self.catalog_cache = (time.time() - 3300, self.catalog_cache[1])
+                games = self.catalog_cache[1]
+        result = []
+        for game in games:
+            slug = self.game_slug(game["name"])
+            game_id = game["id"] or f"twdrop:{slug}"
+            for n in range(game["active"]):
+                result.append(
+                    {
+                        "id": f"twdrop:{slug}:{n}",
+                        "game": {"id": game_id, "displayName": game["name"], "slug": slug},
+                    }
+                )
+        return result
+
     def __reward_campaign_dicts(self):
         """The reward campaigns running right now, shaped like campaign dicts for
         __record_games, one per game. Twitch gives them no game, so the games come from
@@ -1220,15 +1253,22 @@ class Twitch(object):
                     # Use dashboard so we can explore new drops not currently active in our Inventory
                     dashboard = self.__get_drops_dashboard(status="ACTIVE")
                     campaigns_details = self.__get_campaigns_details(dashboard)
+                    # Twitch can hide the campaign list from this login; then ask TwDrop
+                    catalog = (
+                        self.__catalog_campaign_dicts()
+                        if not dashboard and DropsCatalog.enabled()
+                        else []
+                    )
                     # Games come from three places so one failing request can't leave the list empty
                     games_recorded = self.__record_games(
                         in_progress + dashboard + campaigns_details
-                        + self.__reward_campaign_dicts()
+                        + self.__reward_campaign_dicts() + catalog
                     )
                     logger.info(
                         f"Drops sync: {len(dashboard)} active campaigns on the drops dashboard, "
                         f"{len(campaigns_details)} with details, {len(in_progress)} in your inventory, "
                         f"{games_recorded} games recorded"
+                        + (f" ({len(catalog)} campaigns from TwDrop)" if catalog else "")
                     )
                     campaigns = []
 
