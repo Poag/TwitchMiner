@@ -546,6 +546,10 @@ class Twitch(object):
                         )
                         if candidates:
                             streamers_watching.add(candidates[0])
+                            # A second stream with drops on also fights for the credit, so while a
+                            # campaign is under way nothing else is watched (the slot stays free).
+                            if self.__game_in_progress(streamers[candidates[0]]):
+                                max_watch_amount = 1
 
                     elif prior == Priority.SUBSCRIBED:
                         streamers_with_multiplier = [
