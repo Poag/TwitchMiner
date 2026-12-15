@@ -1037,7 +1037,7 @@ class Twitch(object):
         game = streamer.stream.game or {}
         return any(
             str(game.get(k, "")).lower() in self.drops_in_progress
-            for k in ("name", "displayName")
+            for k in ("id", "name", "displayName")
         )
 
     def is_watching_for_reward(self, streamer):
@@ -1318,8 +1318,9 @@ class Twitch(object):
             if inventory["dropCampaignsInProgress"] not in [None, {}]:
                 in_progress = inventory["dropCampaignsInProgress"]
                 self.drops_in_progress = {
-                    str((c.get("game") or {}).get("displayName") or "").lower()
+                    str((c.get("game") or {}).get(k) or "").lower()
                     for c in in_progress
+                    for k in ("id", "name", "displayName")
                 } - {""}
                 for campaign in inventory["dropCampaignsInProgress"]:
                     game = (campaign.get("game") or {}).get("displayName") or campaign.get("name")
