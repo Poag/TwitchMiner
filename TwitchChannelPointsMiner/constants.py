@@ -171,6 +171,15 @@ class GQLOperations:
             }
         },
     }
+    DropCurrentSessionContext = {
+        "operationName": "DropCurrentSessionContext",
+        "extensions": {
+            "persistedQuery": {
+                "version": 1,
+                "sha256Hash": "4d06b702d25d652afb9ef835d2a550031f1cf762b193523a92166f40ea3d142b",
+            }
+        },
+    }
     DropCampaignDetails = {
         "operationName": "DropCampaignDetails",
         "extensions": {

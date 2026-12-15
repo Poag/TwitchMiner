@@ -67,6 +67,7 @@ class Twitch(object):
         "priority_games_cache",
         "reward_games_cache",
         "catalog_cache",
+        "drop_probe_at",
         "reward_campaigns",
         "user_agent",
         "twitch_login",
@@ -88,6 +89,7 @@ class Twitch(object):
         self.priority_games_cache = (0, set())
         self.reward_games_cache = (0, set())
         self.catalog_cache = (0, [])
+        self.drop_probe_at = {}
         self.reward_campaigns = []
         self.user_agent = user_agent
         self.device_id = "".join(
@@ -620,6 +622,7 @@ class Twitch(object):
                         )
                         if response.status_code == 204:
                             streamers[index].stream.update_minute_watched()
+                            self.__probe_drop_session(streamers[index])
 
                             """
                             Remember, you can only earn progress towards a time-based Drop on one participating channel at a time.  [ ! ! ! ]
@@ -693,6 +696,48 @@ class Twitch(object):
             except Exception:
                 logger.error(
                     "Exception raised in send minute watched", exc_info=True)
+
+    def __probe_drop_session(self, streamer, every=300):
+        """Every few minutes, ask Twitch which channel the account is earning drops on and
+        log it. The dashboard is hidden from this login, so this is the only way to see
+        whether the watching is really being credited towards a drop."""
+        if not streamer.drops_condition():
+            return
+        now = time.time()
+        if now - self.drop_probe_at.get(streamer.username, 0) < every:
+            return
+        self.drop_probe_at[streamer.username] = now
+        try:
+            json_data = copy.deepcopy(GQLOperations.DropCurrentSessionContext)
+            json_data["variables"] = {"channelID": str(streamer.channel_id), "channelLogin": ""}
+            response = self.post_gql_request(json_data)
+            session = (
+                (response.get("data") or {}).get("currentUser") or {}
+            ).get("dropCurrentSession")
+        except Exception as e:
+            logger.debug(f"Drop session check failed for {streamer}: {e!r}")
+            return
+        game = streamer.stream.game_name()
+        if not session:
+            logger.info(
+                f"Drop check: Twitch shows no drop session for {streamer.username} ({game}), "
+                f"so this watching is not earning a drop yet. If it stays like this, check the "
+                f"game account is linked at twitch.tv/drops/campaigns"
+            )
+        elif str((session.get("channel") or {}).get("id")) != str(streamer.channel_id):
+            other = (session.get("channel") or {}).get("displayName")
+            logger.info(
+                f"Drop check: Twitch is counting drops on {other} "
+                f"({(session.get('game') or {}).get('displayName')}), not on "
+                f"{streamer.username} ({game}). Only one channel earns a drop at a time, and a "
+                f"browser, phone or TV on this account counts too"
+            )
+        else:
+            logger.info(
+                f"Drop check: {streamer.username} ({game}) is earning a drop: "
+                f"{session.get('currentMinutesWatched')}/{session.get('requiredMinutesWatched')} minutes",
+                extra={"emoji": ":gift:"},
+            )
 
     # === CHANNEL POINTS === #
     # Load the amount of current points for a channel, check if a bonus is available
