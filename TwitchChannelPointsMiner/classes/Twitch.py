@@ -670,6 +670,19 @@ class Twitch(object):
                         )
                         if responseStreamLowestQualityURL.status_code != 200:
                             continue
+                        if self.web_token and streamers[index].drops_condition() is True:
+                            # Twitch only counts a drops viewing session that fetches the whole
+                            # playlist like a player does, not just the newest segment
+                            for segment in StreamURLList.split("\n"):
+                                if segment.startswith("http") and segment != StreamLowestQualityURL:
+                                    try:
+                                        http.head(
+                                            segment,
+                                            headers={"User-Agent": self.user_agent},
+                                            timeout=20,
+                                        )
+                                    except requests.exceptions.RequestException:
+                                        break
                         # End of fix for 2024/5 API Change
                         ##################################
                         response = http.post(
