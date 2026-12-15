@@ -14,6 +14,7 @@ import random
 import re
 import string
 import time
+import uuid
 from datetime import datetime
 import requests  # noqa: F401
 from TwitchChannelPointsMiner.net import http
@@ -46,6 +47,7 @@ from TwitchChannelPointsMiner.classes.Settings import (
 from TwitchChannelPointsMiner.classes.TwitchLogin import TwitchLogin
 from TwitchChannelPointsMiner.constants import (
     CLIENT_ID,
+    WEB_CLIENT_ID,
     CLIENT_VERSION,
     URL,
     GQLOperations,
@@ -68,6 +70,9 @@ class Twitch(object):
         "reward_games_cache",
         "catalog_cache",
         "drop_probe_at",
+        "web_token",
+        "web_device_id",
+        "web_token_warned",
         "reward_campaigns",
         "user_agent",
         "twitch_login",
@@ -90,6 +95,16 @@ class Twitch(object):
         self.reward_games_cache = (0, set())
         self.catalog_cache = (0, [])
         self.drop_probe_at = {}
+        # Optional browser login (the twitch.tv 'auth-token' cookie), used only to watch streams:
+        # Twitch does not count drop progress for a watch session signed in as the TV client
+        self.web_token = os.environ.get("TCPM_WEB_AUTH_TOKEN", "").strip() or None
+        self.web_device_id = uuid.uuid4().hex
+        self.web_token_warned = False
+        if self.web_token:
+            logger.info(
+                "Watching streams with the web login from TCPM_WEB_AUTH_TOKEN "
+                "(everything else still uses the TV login)"
+            )
         self.reward_campaigns = []
         self.user_agent = user_agent
         self.device_id = "".join(
@@ -296,6 +311,41 @@ class Twitch(object):
                 f"No internet connection available! Retry after {random_sleep}m"
             )
             self.__chuncked_sleep(random_sleep * 60, chunk_size=chunk_size)
+
+    def post_playback_token_request(self, json_data):
+        """The playback token for a stream. With TCPM_WEB_AUTH_TOKEN set it is requested as the
+        web client, so the viewing counts towards drops; any failure falls back to the TV login."""
+        if self.web_token:
+            try:
+                response = http.post(
+                    GQLOperations.url,
+                    json=json_data,
+                    headers={
+                        "Authorization": f"OAuth {self.web_token}",
+                        "Client-Id": WEB_CLIENT_ID,
+                        "Client-Session-Id": self.client_session,
+                        "User-Agent": self.user_agent,
+                        "X-Device-Id": self.web_device_id,
+                    },
+                )
+                result = response.json()
+                if isinstance(result, dict) and "streamPlaybackAccessToken" in (
+                    result.get("data") or {}
+                ) and result["data"]["streamPlaybackAccessToken"]:
+                    return result
+                if not self.web_token_warned:
+                    self.web_token_warned = True
+                    logger.warning(
+                        "TCPM_WEB_AUTH_TOKEN was refused for the playback token (it may have "
+                        f"expired), falling back to the TV login: {response.text[:200]}"
+                    )
+            except Exception as e:
+                if not self.web_token_warned:
+                    self.web_token_warned = True
+                    logger.warning(
+                        f"Playback token request with TCPM_WEB_AUTH_TOKEN failed, using the TV login: {e!r}"
+                    )
+        return self.post_gql_request(json_data)
 
     def post_gql_request(self, json_data):
         try:
@@ -529,7 +579,7 @@ class Twitch(object):
 
                         # Get signature and value using the post_gql_request method
                         try:
-                            responsePlaybackAccessToken = self.post_gql_request(
+                            responsePlaybackAccessToken = self.post_playback_token_request(
                                 json_data)
                             logger.debug(
                                 f"Sent PlaybackAccessToken request for {streamers[index]}")
