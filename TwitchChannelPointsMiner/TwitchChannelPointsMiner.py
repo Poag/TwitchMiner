@@ -427,11 +427,15 @@ class TwitchChannelPointsMiner:
                     if slot is None and len(hunted) >= self.hunt_max:
                         break  # all hunt slots are busy with live channels
                     known = {s.username for s in self.streamers}
+                    tries = 0
                     for channel in self.twitch.find_drop_streamers(game):
                         login = channel["login"].lower()
                         if login in known or login in blacklist:
                             continue
-                        streamer = self.__make_hunted_streamer(channel)
+                        tries += 1
+                        if tries > 10:
+                            break
+                        streamer = self.__make_hunted_streamer(channel, game)
                         if streamer is None:
                             continue
                         if slot is None:
@@ -451,8 +455,9 @@ class TwitchChannelPointsMiner:
                 logger.error(f"Drops hunt failed, will retry: {e!r}", exc_info=True)
             self.__sleep_while_running(interval)
 
-    def __make_hunted_streamer(self, channel):
-        """A Streamer for a channel found by the hunt, or None if it is not live after all."""
+    def __make_hunted_streamer(self, channel, game=None):
+        """A Streamer for a channel found by the hunt, or None if it is not live after all or
+        (for a drops campaign) Twitch does not list the campaign on that channel."""
         try:
             streamer = Streamer(
                 channel["login"],
@@ -473,7 +478,12 @@ class TwitchChannelPointsMiner:
         except Exception as e:
             logger.debug(f"Could not set up the hunted channel {channel['login']}: {e!r}")
             return None
-        return streamer if streamer.is_online is True else None
+        if streamer.is_online is not True:
+            return None
+        if game and not game.get("reward") and not streamer.stream.campaigns_ids:
+            logger.debug(f"{channel['login']} has no drops campaign on it, trying the next one")
+            return None
+        return streamer
 
     def __sleep_while_running(self, seconds):
         end = time.time() + seconds
