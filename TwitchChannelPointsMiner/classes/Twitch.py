@@ -70,6 +70,7 @@ class Twitch(object):
         "reward_games_cache",
         "catalog_cache",
         "drop_probe_at",
+        "drops_in_progress",
         "web_token",
         "web_device_id",
         "web_token_warned",
@@ -95,6 +96,7 @@ class Twitch(object):
         self.reward_games_cache = (0, set())
         self.catalog_cache = (0, [])
         self.drop_probe_at = {}
+        self.drops_in_progress = set()  # lower-case game names with a campaign under way
         # Optional browser login (the twitch.tv 'auth-token' cookie), used only to watch streams:
         # Twitch does not count drop progress for a watch session signed in as the TV client
         self.web_token = os.environ.get("TCPM_WEB_AUTH_TOKEN", "").strip() or None
@@ -530,14 +532,20 @@ class Twitch(object):
 
                     elif prior == Priority.DROPS:
                         # Prioritised games (analytics page / TCPM_PRIORITY_GAMES) come first
-                        for index in self.prioritise_games(streamers, streamers_index):
-                            if (
-                                streamers[index].drops_condition() is True
-                                or self.is_watching_for_reward(streamers[index])
-                            ):
-                                streamers_watching.add(index)
-                                if remaining_watch_amount() <= 0:
-                                    break
+                        # Twitch credits drops to ONE channel at a time, so a second drops channel
+                        # would only steal the credit. Take a single one, preferring a game whose
+                        # campaign is already under way; the other slot is left to the next priority.
+                        candidates = [
+                            index
+                            for index in self.prioritise_games(streamers, streamers_index)
+                            if streamers[index].drops_condition() is True
+                            or self.is_watching_for_reward(streamers[index])
+                        ]
+                        candidates.sort(
+                            key=lambda i: 0 if self.__game_in_progress(streamers[i]) else 1
+                        )
+                        if candidates:
+                            streamers_watching.add(candidates[0])
 
                     elif prior == Priority.SUBSCRIBED:
                         streamers_with_multiplier = [
@@ -1025,6 +1033,13 @@ class Twitch(object):
             self.reward_games_cache = (time.time(), keys)
         return keys
 
+    def __game_in_progress(self, streamer):
+        game = streamer.stream.game or {}
+        return any(
+            str(game.get(k, "")).lower() in self.drops_in_progress
+            for k in ("name", "displayName")
+        )
+
     def is_watching_for_reward(self, streamer):
         """True when the streamer is live and playing a prioritised reward-only game."""
         keys = self.__priority_reward_keys()
@@ -1302,6 +1317,10 @@ class Twitch(object):
         if inventory not in [None, {}]:
             if inventory["dropCampaignsInProgress"] not in [None, {}]:
                 in_progress = inventory["dropCampaignsInProgress"]
+                self.drops_in_progress = {
+                    str((c.get("game") or {}).get("displayName") or "").lower()
+                    for c in in_progress
+                } - {""}
                 for campaign in inventory["dropCampaignsInProgress"]:
                     game = (campaign.get("game") or {}).get("displayName") or campaign.get("name")
                     connected = (campaign.get("self") or {}).get("isAccountConnected")
